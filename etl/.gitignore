@@ -1,0 +1,4 @@
+# Arquivos intermediários do ETL (recorte e tabelas em CSV)
+saida/*
+# O relatório documenta a carga e vai para o repositório
+!saida/relatorio_etl.md
