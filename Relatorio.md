@@ -170,11 +170,62 @@ As informações de `IMUNOBIOLOGICO`, `FABRICANTE` e `LOTE` também foram separa
 
 A `REGISTRO_VACINACAO` concentra as informações específicas de cada aplicação e utiliza chaves estrangeiras para relacioná-la ao paciente, ao lote utilizado e ao estabelecimento responsável pela aplicação.
 
-## 5. Fluxo de trabalho executado
+## 5. Normalização do Banco de Dados (1FN, 2FN e 3FN)
+
+Com o objetivo de eliminar redundâncias, evitar anomalias de inserção, atualização e exclusão, e garantir a integridade referencial durante a ingestão dos microdados reais do SI-PNI, o modelo relacional inicial passou pelo processo formal de normalização até a Terceira Forma Normal (3FN).
+
+### 5.1. Primeira Forma Normal (1FN)
+
+A 1FN exige que todos os atributos possuam valores atômicos (indivisíveis), proibindo atributos compostos, multivalorados ou duplicados na mesma relação:
+
+- **Decomposição de atributos compostos:** Os agrupadores conceituais `ENDERECO` (em `PACIENTE`) e `LOCALIZACAO` (em `ESTABELECIMENTO`) presentes no DER foram desmembrados em colunas atômicas individuais[cite: 1].
+- **Remoção de duplicidade:** O atributo duplicado `uf_paciente`, identificado no modelo conceitual dentro de `ENDERECO`, foi eliminado[cite: 1].
+- **Padronização de tipagem:** Atributos originalmente lidos como ponto flutuante (`float64`) foram convertidos para tipos atômicos exatos: `INT` para códigos identificadores (`codigo_municipio`, `codigo_pais`) e `VARCHAR(8)` para `cep_paciente` (preservando zeros à esquerda).
+
+### 5.2. Segunda Forma Normal (2FN)
+
+A 2FN exige que a relação esteja na 1FN e que nenhum atributo não-chave dependa parcialmente de uma chave primária composta:
+
+- **Tabelas com chave primária simples:** `PACIENTE` (`id_paciente`), `ESTABELECIMENTO` (`codigo_cnes_estabelecimento`), `IMUNOBIOLOGICO` (`codigo_vacina`), `FABRICANTE` (`codigo_fabricante`) e `REGISTRO_VACINACAO` (`id_documento`) possuem chaves primárias de atributo único[cite: 2], atendendo automaticamente à 2FN.
+- **Refinamento da chave primária em `LOTE`:** Como nos microdados do SI-PNI um mesmo código alfanumérico de lote pode ser utilizado por fabricantes ou vacinas diferentes, a chave primária de `LOTE` foi definida como composta por `(lote_vacina, codigo_vacina, codigo_fabricante)`, com a respectiva chave estrangeira composta em `REGISTRO_VACINACAO`. Como a entidade `LOTE` não possui atributos descritivos não-chave, a dependência funcional total é integralmente satisfeita.
+
+### 5.3. Terceira Forma Normal (3FN)
+
+A 3FN exige que a relação esteja na 2FN e que nenhum atributo não-chave dependa transitivamente da chave primária:
+
+- **Eliminação de dependências transitivas geográficas (`UNIDADE_FEDERATIVA` e `PAIS`):** Na relação `MUNICIPIO`, a sigla `uf` determina funcionalmente o nome completo do estado (`codigo_municipio` → `uf` → `estado`). Extraiu-se a relação `UNIDADE_FEDERATIVA(uf, estado)`. De forma análoga, em `PACIENTE`, extraiu-se `PAIS(codigo_pais, pais)` para eliminar a dependência `codigo_pais_paciente` → `pais_paciente`.
+- **Extração de `DOSE`:** Em `REGISTRO_VACINACAO`, `codigo_dose` determina `tipo_dose` (`id_documento` → `codigo_dose` → `tipo_dose`)[cite: 2]. Criou-se a tabela de domínio `DOSE(codigo_dose, tipo_dose)`, mantendo apenas a chave estrangeira `codigo_dose` na tabela de registros.
+- **Extração de tabelas de domínio (Lookup Tables):** Os atributos categóricos descritivos repetitivos foram normalizados em tabelas auxiliares independentes referenciadas por chaves substitutas inteiras (`SERIAL`):
+  - `TIPO_ESTABELECIMENTO` (referenciada por `ESTABELECIMENTO`);
+  - `VIA_ADMINISTRACAO`, `LOCAL_APLICACAO`, `ESTRATEGIA_VACINACAO` e `SISTEMA_ORIGEM` (referenciadas por `REGISTRO_VACINACAO`);
+  - `CATEGORIA_ATENDIMENTO` e `GRUPO_ATENDIMENTO` (mantidas como tabelas de domínio independentes referenciadas separadamente por `REGISTRO_VACINACAO` devido à alta taxa de nulidade — 72% — e eventual preenchimento assimétrico nos arquivos originais do SI-PNI[cite: 2]).
+- **Atributos de baixa variância/alta nulidade:** Os campos `origem_registro` (96,2% nulos) e `status_documento` (valor constante `'final'`) foram mantidos diretamente em `REGISTRO_VACINACAO` para evitar junções desnecessárias sem ganho analítico[cite: 2].
+
+### 5.4. Relações Normalizadas (Esquema Final na 3FN)
+
+- **UNIDADE_FEDERATIVA**(`uf` **PK**, `estado`)
+- **MUNICIPIO**(`codigo_municipio` **PK**, `municipio`, `uf` **FK** → `UNIDADE_FEDERATIVA`)
+- **PAIS**(`codigo_pais` **PK**, `pais`)
+- **PACIENTE**(`id_paciente` **PK**, `sexo_paciente`, `idade_paciente`, `raca_cor`, `nacionalidade_paciente`, `cep_paciente`, `codigo_municipio` **FK** → `MUNICIPIO`, `codigo_pais` **FK** → `PAIS`)
+- **TIPO_ESTABELECIMENTO**(`id_tipo_estabelecimento` **PK**, `tipo_estabelecimento`)
+- **ESTABELECIMENTO**(`codigo_cnes_estabelecimento` **PK**, `razao_social_estabelecimento`, `nome_fantasia_estabelecimento`, `id_tipo_estabelecimento` **FK** → `TIPO_ESTABELECIMENTO`, `codigo_municipio` **FK** → `MUNICIPIO`)
+- **IMUNOBIOLOGICO**(`codigo_vacina` **PK**, `sigla_imunobiologico`, `nome_vacina`)
+- **FABRICANTE**(`codigo_fabricante` **PK**, `fabricante_vacina`)
+- **LOTE**(`lote_vacina` **PK**, `codigo_vacina` **PK, FK** → `IMUNOBIOLOGICO`, `codigo_fabricante` **PK, FK** → `FABRICANTE`)
+- **DOSE**(`codigo_dose` **PK**, `tipo_dose`)
+- **CATEGORIA_ATENDIMENTO**(`id_categoria_atendimento` **PK**, `categoria_atendimento`)
+- **GRUPO_ATENDIMENTO**(`id_grupo_atendimento` **PK**, `grupo_atendimento`)
+- **VIA_ADMINISTRACAO**(`id_via_administracao` **PK**, `via_administracao`)
+- **LOCAL_APLICACAO**(`id_local_aplicacao` **PK**, `local_aplicacao`)
+- **ESTRATEGIA_VACINACAO**(`id_estrategia_vacinacao` **PK**, `estrategia_vacinacao`)
+- **SISTEMA_ORIGEM**(`id_sistema_origem` **PK**, `sistema_origem`)
+- **REGISTRO_VACINACAO**(`id_documento` **PK**, `data_vacinacao`, `id_paciente` **FK** → `PACIENTE`, `codigo_cnes_estabelecimento` **FK** → `ESTABELECIMENTO`, `lote_vacina` **FK**, `codigo_vacina` **FK**, `codigo_fabricante` **FK** → `LOTE`, `codigo_dose` **FK** → `DOSE`, `id_local_aplicacao` **FK** → `LOCAL_APLICACAO`, `id_via_administracao` **FK** → `VIA_ADMINISTRACAO`, `id_estrategia_vacinacao` **FK** → `ESTRATEGIA_VACINACAO`, `id_categoria_atendimento` **FK** → `CATEGORIA_ATENDIMENTO`, `id_grupo_atendimento` **FK** → `GRUPO_ATENDIMENTO`, `id_sistema_origem` **FK** → `SISTEMA_ORIGEM`, `origem_registro`, `status_documento`)
+
+## 6. Fluxo de trabalho executado
 
 O desenvolvimento do projeto foi organizado em duas fases.
 
-### 5.1. Primeira fase — Descoberta e Requisitos
+### 6.1. Primeira fase — Descoberta e Requisitos
 
 1. Leitura do enunciado do projeto e exploração do portal OpenDataSUS/SI-PNI.
 2. Exploração inicial do catálogo de datasets por meio da API CKAN.
@@ -185,7 +236,7 @@ O desenvolvimento do projeto foi organizado em duas fases.
 7. Levantamento das perguntas que orientariam a análise dos dados.
 8. Elaboração do relatório e dos slides de apresentação.
 
-### 5.2. Segunda fase — Projeto Conceitual
+### 6.2. Segunda fase — Projeto Conceitual
 
 1. Reunião online para divisão das atividades da segunda fase.
 2. Verificação e organização dos dados utilizados na modelagem.
@@ -194,9 +245,9 @@ O desenvolvimento do projeto foi organizado em duas fases.
 5. Alinhamento e revisão da documentação das entidades e seus atributos.
 6. Preparação dos slides para apresentação dos resultados da etapa.
 
-## 6. Divisão de responsabilidades
+## 7. Divisão de responsabilidades
 
-### 6.1. Primeira fase — Descoberta e Requisitos
+### 7.1. Primeira fase — Descoberta e Requisitos
 
 | Integrante | Responsabilidade nesta fase |
 |---|---|
@@ -204,7 +255,7 @@ O desenvolvimento do projeto foi organizado em duas fases.
 | **Letícia Tainá Aleixo da Silva** | Desenvolvimento do script de coleta e exploração dos dados. |
 | **Tarcisio Félix Costa Queiroz** | Elaboração dos slides. |
 
-### 6.2. Segunda fase — Projeto Conceitual
+### 7.2. Segunda fase — Projeto Conceitual
 
 | Integrante | Responsabilidade nesta fase |
 |---|---|
@@ -214,9 +265,9 @@ O desenvolvimento do projeto foi organizado em duas fases.
 | **Erick Rafael Cavalcanti de Lima** | Elaboração do Dicionário de Dados das entidades Registro_Vacinacao e Estabelecimento. |
 | **Tarcisio Félix Costa Queiroz** | Elaboração dos slides da apresentação. |
 
-## 7. Relatório resumido das reuniões
+## 8. Relatório resumido das reuniões
 
-### 7.1. Primeira fase
+### 8.1. Primeira fase
 
 | Data | Participantes | Pauta | Decisões |
 |---|---|---|---|
@@ -229,7 +280,7 @@ O desenvolvimento do projeto foi organizado em duas fases.
 | **08/09** | João Vitor dos Santos Pereira; Letícia Tainá Aleixo da Silva | Organização dos dados. | Foram definidas as etapas de limpeza, padronização e organização dos dados de acordo com o subtema escolhido. |
 | **12/09** | Arthur de Sousa Oliveira; João Vitor dos Santos Pereira; Letícia Tainá Aleixo da Silva; Tarcisio Félix Costa Queiroz | Perguntas da análise. | Foram estabelecidas as perguntas que a análise dos dados deverá responder. |
 
-### 7.2. Segunda fase
+### 8.2. Segunda fase
 
 | Data | Participantes | Pauta | Decisões |
 |---|---|---|---|
@@ -238,7 +289,7 @@ O desenvolvimento do projeto foi organizado em duas fases.
 | **29/10** | Erick Rafael Cavalcanti de Lima; Letícia Tainá Aleixo da Silva | Elaboração e alinhamento do Dicionário de Dados. | Foram alinhadas a divisão das entidades e a padronização das descrições, tipos de dados e restrições dos atributos. |
 | **30/10** | Arthur de Sousa Oliveira; Erick Rafael Cavalcanti de Lima; João Vitor dos Santos Pereira; Letícia Tainá Aleixo da Silva; Tarcisio Félix Costa Queiroz | Preparação e apresentação dos slides. | A equipe se reuniu para alinhar a apresentação e organizar a exposição do projeto. |
 
-## 8. Uso de IA
+## 9. Uso de IA
 
 **Ferramenta:** Claude (Anthropic).
 
@@ -248,7 +299,7 @@ O desenvolvimento do projeto foi organizado em duas fases.
 
 *Outras ferramentas de inteligência artificial utilizadas durante o desenvolvimento deverão ser acrescentadas, caso aplicável.*
 
-## 9. Anexos
+## 10. Anexos
 
 - Código de coleta/análise: `coleta_dados.py`.
 - Cópia dos dados baixados: pasta `dados/`, contendo os arquivos originais em `dados/originais/` e os organizados em `dados/organizados/`.
@@ -256,7 +307,7 @@ O desenvolvimento do projeto foi organizado em duas fases.
 - Diagrama Entidade-Relacionamento (DER).
 - Slides da apresentação.
 
-## 10. Dados utilizados
+## 11. Dados utilizados
 
 Os dados utilizados para a análise foram obtidos a partir do SI-PNI e estão disponíveis no Google Drive:
 
