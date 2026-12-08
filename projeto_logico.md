@@ -160,6 +160,7 @@ Os scripts abaixo são os mesmos de [`sql/scripts_criacao_tabelas.md`](sql/scrip
 ### 3.1. Remoção (opcional, para recriar do zero)
 
 ```sql
+DROP VIEW IF EXISTS vw_doses_por_vacina;
 DROP TABLE IF EXISTS registro_vacinacao;
 DROP TABLE IF EXISTS paciente;
 DROP TABLE IF EXISTS estabelecimento;
@@ -271,6 +272,21 @@ CREATE INDEX idx_paciente_municipio        ON paciente (codigo_municipio);
 CREATE INDEX idx_estabelecimento_municipio ON estabelecimento (codigo_municipio);
 ```
 
+### 3.4. View
+
+A view `vw_doses_por_vacina` soma as doses de cada imunobiológico e calcula a participação de cada um no total. É uma view comum: guarda só a consulta, que é refeita a cada uso sobre os dados atuais. A consulta-chave e o resultado estão em [`sql/consultas.md`](sql/consultas.md).
+
+```sql
+CREATE VIEW vw_doses_por_vacina AS
+SELECT i.codigo_vacina,
+       i.nome_vacina,
+       COUNT(r.id_documento) AS total_doses,
+       ROUND(100.0 * COUNT(r.id_documento) / SUM(COUNT(r.id_documento)) OVER (), 1) AS pct_doses
+FROM registro_vacinacao r
+JOIN imunobiologico i ON i.codigo_vacina = r.codigo_vacina
+GROUP BY i.codigo_vacina, i.nome_vacina;
+```
+
 ---
 
 ## 4. Dump do banco populado
@@ -279,9 +295,9 @@ CREATE INDEX idx_estabelecimento_municipio ON estabelecimento (codigo_municipio)
 |---|---|
 | Nome | `dump_vacinacao_pe.sql` |
 | Local | [`sql/dump_vacinacao_pe.sql`](sql/dump_vacinacao_pe.sql) |
-| Tamanho | 64,7 MB |
-| Formato | SQL texto, gerado com `pg_dump` (PostgreSQL 16) |
-| Conteúdo | Estrutura das 7 tabelas, chaves, índices e dados |
+| Tamanho | 77,2 MB |
+| Formato | SQL texto com `INSERT` (gerado com `pg_dump --rows-per-insert`, PostgreSQL 16); roda no `psql`, pgAdmin ou DBeaver |
+| Conteúdo | Estrutura das 7 tabelas, chaves, índices, a view `vw_doses_por_vacina` e os dados |
 | Recorte | Doses aplicadas em estabelecimentos de Pernambuco, de 1 a 15 de janeiro de 2025 |
 | Origem | `vacinacao_jan_2025.csv` (SI-PNI / OpenDataSUS, 7,35 GB) |
 
@@ -301,5 +317,7 @@ Para restaurar:
 createdb -U postgres observatorio_vacinacao
 psql -U postgres -d observatorio_vacinacao -f sql/dump_vacinacao_pe.sql
 ```
+
+Também dá para abrir o arquivo no Query Tool do pgAdmin (ou no DBeaver) e executá-lo inteiro. O script apaga as 7 tabelas (e a view) antes de recriá-las, então pode ser rodado de novo sobre uma carga anterior.
 
 O dump foi gerado pelo script [`etl/etl_vacinacao.py`](etl/etl_vacinacao.py); o passo a passo está em [`etl/README.md`](etl/README.md). O que foi descartado, recuperado e resolvido na carga está em [`etl/saida/relatorio_etl.md`](etl/saida/relatorio_etl.md).

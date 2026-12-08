@@ -14,7 +14,7 @@ e gera o dump populado.
 | Registros carregados | 186.569 (6,4% descartados por violar NOT NULL) |
 | Pacientes | 99.720 |
 | Estabelecimentos | 2.638 |
-| Dump | [`sql/dump_vacinacao_pe.sql`](../sql/dump_vacinacao_pe.sql), 64,7 MB |
+| Dump | [`sql/dump_vacinacao_pe.sql`](../sql/dump_vacinacao_pe.sql), 77,2 MB |
 
 O mês inteiro de Pernambuco gera um dump de 155 MB, acima do limite de 100 MB
 por arquivo do GitHub; por isso o recorte ficou na primeira quinzena. O que foi

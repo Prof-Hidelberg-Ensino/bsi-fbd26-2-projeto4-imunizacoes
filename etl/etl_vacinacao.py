@@ -586,16 +586,22 @@ def etapa_exportar(args) -> None:
     pg_dump = achar_programa("pg_dump", args.pg_dump)
     destino = Path(args.arquivo).resolve()
     log(f"Gerando dump de '{args.banco}' em {destino}")
+    # Dados em INSERT (não COPY ... FROM stdin): o COPY só funciona no psql; em
+    # pgAdmin/DBeaver as linhas de dados seriam lidas como comandos SQL.
+    # --clean --if-exists permite reexecutar o script sobre uma carga anterior.
     r = subprocess.run([pg_dump, *conexao(args), "--no-owner", "--no-privileges",
-                        "--encoding=UTF8", "-f", str(destino)])
+                        "--encoding=UTF8", "--rows-per-insert=1000",
+                        "--clean", "--if-exists", "-f", str(destino)])
     if r.returncode != 0:
         sys.exit("pg_dump falhou. Veja o erro acima.")
     # O pg_dump 16.10+/17.6+ escreve \restrict e \unrestrict, que versões mais
-    # antigas do psql não reconhecem. Tirá-los deixa o dump restaurável em qualquer versão.
+    # antigas do psql (e outros clientes) não reconhecem. O set_config zeraria o
+    # search_path da sessão do cliente, e consultas sem "public." deixariam de funcionar.
     temporario = destino.with_suffix(".tmp")
     with open(destino, encoding="utf-8") as ent, open(temporario, "w", encoding="utf-8", newline="\n") as sai:
         for linha in ent:
-            if not linha.startswith(("\\restrict ", "\\unrestrict ")):
+            if not linha.startswith(("\\restrict ", "\\unrestrict ",
+                                     "SELECT pg_catalog.set_config('search_path'")):
                 sai.write(linha)
     temporario.replace(destino)
     mb = destino.stat().st_size / 1e6
