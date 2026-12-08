@@ -45,9 +45,10 @@ banco, alguns deles foram trocados por tipos que preservam o valor original:
 
 ## Remoção das tabelas (opcional)
 
-Use apenas para recriar o banco do zero. A ordem é a inversa da criação.
+Use apenas para recriar o banco do zero. A ordem é a inversa da criação, e a view vem primeiro porque depende das tabelas.
 
 ```sql
+DROP VIEW IF EXISTS vw_doses_por_vacina;
 DROP TABLE IF EXISTS registro_vacinacao;
 DROP TABLE IF EXISTS paciente;
 DROP TABLE IF EXISTS estabelecimento;
@@ -186,4 +187,19 @@ CREATE INDEX idx_registro_estabelecimento ON registro_vacinacao (codigo_cnes_est
 CREATE INDEX idx_registro_data            ON registro_vacinacao (data_vacinacao);
 CREATE INDEX idx_paciente_municipio       ON paciente (codigo_municipio);
 CREATE INDEX idx_estabelecimento_municipio ON estabelecimento (codigo_municipio);
+```
+
+## View
+
+A view `vw_doses_por_vacina` responde à pergunta do pitch: quantas doses cada imunobiológico recebeu no recorte e qual a sua participação no total. É uma view comum: guarda só a consulta, e o JOIN e a contagem são refeitos a cada uso, sempre sobre os dados atuais. A consulta-chave e o resultado estão em [`consultas.md`](consultas.md).
+
+```sql
+CREATE VIEW vw_doses_por_vacina AS
+SELECT i.codigo_vacina,
+       i.nome_vacina,
+       COUNT(r.id_documento) AS total_doses,
+       ROUND(100.0 * COUNT(r.id_documento) / SUM(COUNT(r.id_documento)) OVER (), 1) AS pct_doses
+FROM registro_vacinacao r
+JOIN imunobiologico i ON i.codigo_vacina = r.codigo_vacina
+GROUP BY i.codigo_vacina, i.nome_vacina;
 ```
