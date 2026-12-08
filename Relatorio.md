@@ -178,15 +178,15 @@ Com o objetivo de eliminar redundâncias, evitar anomalias de inserção, atuali
 
 A 1FN exige que todos os atributos possuam valores atômicos (indivisíveis), proibindo atributos compostos, multivalorados ou duplicados na mesma relação:
 
-- **Decomposição de atributos compostos:** Os agrupadores conceituais `ENDERECO` (em `PACIENTE`) e `LOCALIZACAO` (em `ESTABELECIMENTO`) presentes no DER foram desmembrados em colunas atômicas individuais[cite: 1].
-- **Remoção de duplicidade:** O atributo duplicado `uf_paciente`, identificado no modelo conceitual dentro de `ENDERECO`, foi eliminado[cite: 1].
+- **Decomposição de atributos compostos:** Os agrupadores conceituais `ENDERECO` (em `PACIENTE`) e `LOCALIZACAO` (em `ESTABELECIMENTO`) presentes no DER foram desmembrados em colunas atômicas individuais.
+- **Remoção de duplicidade:** O atributo duplicado `uf_paciente`, identificado no modelo conceitual dentro de `ENDERECO`, foi eliminado.
 - **Padronização de tipagem:** Atributos originalmente lidos como ponto flutuante (`float64`) foram convertidos para tipos atômicos exatos: `INT` para códigos identificadores (`codigo_municipio`, `codigo_pais`) e `VARCHAR(8)` para `cep_paciente` (preservando zeros à esquerda).
 
 ### 5.2. Segunda Forma Normal (2FN)
 
 A 2FN exige que a relação esteja na 1FN e que nenhum atributo não-chave dependa parcialmente de uma chave primária composta:
 
-- **Tabelas com chave primária simples:** `PACIENTE` (`id_paciente`), `ESTABELECIMENTO` (`codigo_cnes_estabelecimento`), `IMUNOBIOLOGICO` (`codigo_vacina`), `FABRICANTE` (`codigo_fabricante`) e `REGISTRO_VACINACAO` (`id_documento`) possuem chaves primárias de atributo único[cite: 2], atendendo automaticamente à 2FN.
+- **Tabelas com chave primária simples:** `PACIENTE` (`id_paciente`), `ESTABELECIMENTO` (`codigo_cnes_estabelecimento`), `IMUNOBIOLOGICO` (`codigo_vacina`), `FABRICANTE` (`codigo_fabricante`) e `REGISTRO_VACINACAO` (`id_documento`) possuem chaves primárias de atributo único, atendendo automaticamente à 2FN.
 - **Refinamento da chave primária em `LOTE`:** Como nos microdados do SI-PNI um mesmo código alfanumérico de lote pode ser utilizado por fabricantes ou vacinas diferentes, a chave primária de `LOTE` foi definida como composta por `(lote_vacina, codigo_vacina, codigo_fabricante)`, com a respectiva chave estrangeira composta em `REGISTRO_VACINACAO`. Como a entidade `LOTE` não possui atributos descritivos não-chave, a dependência funcional total é integralmente satisfeita.
 
 ### 5.3. Terceira Forma Normal (3FN)
@@ -194,12 +194,12 @@ A 2FN exige que a relação esteja na 1FN e que nenhum atributo não-chave depen
 A 3FN exige que a relação esteja na 2FN e que nenhum atributo não-chave dependa transitivamente da chave primária:
 
 - **Eliminação de dependências transitivas geográficas (`UNIDADE_FEDERATIVA` e `PAIS`):** Na relação `MUNICIPIO`, a sigla `uf` determina funcionalmente o nome completo do estado (`codigo_municipio` → `uf` → `estado`). Extraiu-se a relação `UNIDADE_FEDERATIVA(uf, estado)`. De forma análoga, em `PACIENTE`, extraiu-se `PAIS(codigo_pais, pais)` para eliminar a dependência `codigo_pais_paciente` → `pais_paciente`.
-- **Extração de `DOSE`:** Em `REGISTRO_VACINACAO`, `codigo_dose` determina `tipo_dose` (`id_documento` → `codigo_dose` → `tipo_dose`)[cite: 2]. Criou-se a tabela de domínio `DOSE(codigo_dose, tipo_dose)`, mantendo apenas a chave estrangeira `codigo_dose` na tabela de registros.
+- **Extração de `DOSE`:** Em `REGISTRO_VACINACAO`, `codigo_dose` determina `tipo_dose` (`id_documento` → `codigo_dose` → `tipo_dose`). Criou-se a tabela de domínio `DOSE(codigo_dose, tipo_dose)`, mantendo apenas a chave estrangeira `codigo_dose` na tabela de registros.
 - **Extração de tabelas de domínio (Lookup Tables):** Os atributos categóricos descritivos repetitivos foram normalizados em tabelas auxiliares independentes referenciadas por chaves substitutas inteiras (`SERIAL`):
   - `TIPO_ESTABELECIMENTO` (referenciada por `ESTABELECIMENTO`);
   - `VIA_ADMINISTRACAO`, `LOCAL_APLICACAO`, `ESTRATEGIA_VACINACAO` e `SISTEMA_ORIGEM` (referenciadas por `REGISTRO_VACINACAO`);
-  - `CATEGORIA_ATENDIMENTO` e `GRUPO_ATENDIMENTO` (mantidas como tabelas de domínio independentes referenciadas separadamente por `REGISTRO_VACINACAO` devido à alta taxa de nulidade — 72% — e eventual preenchimento assimétrico nos arquivos originais do SI-PNI[cite: 2]).
-- **Atributos de baixa variância/alta nulidade:** Os campos `origem_registro` (96,2% nulos) e `status_documento` (valor constante `'final'`) foram mantidos diretamente em `REGISTRO_VACINACAO` para evitar junções desnecessárias sem ganho analítico[cite: 2].
+  - `CATEGORIA_ATENDIMENTO` e `GRUPO_ATENDIMENTO` (mantidas como tabelas de domínio independentes referenciadas separadamente por `REGISTRO_VACINACAO` devido à alta taxa de nulidade — 72% — e eventual preenchimento assimétrico nos arquivos originais do SI-PNI).
+- **Atributos de baixa variância/alta nulidade:** Os campos `origem_registro` (96,2% nulos) e `status_documento` (valor constante `'final'`) foram mantidos diretamente em `REGISTRO_VACINACAO` para evitar junções desnecessárias sem ganho analítico.
 
 ### 5.4. Relações Normalizadas (Esquema Final na 3FN)
 
