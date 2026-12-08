@@ -1,0 +1,264 @@
+{
+  "metabase": "v0.65.9",
+  "painel": "Observatório de Vacinações — PE, 1 a 15/jan/2025",
+  "descricao": "Doses aplicadas em estabelecimentos de Pernambuco registradas no SI-PNI (OpenDataSUS). Projeto da disciplina Fundamentos de Banco de Dados — BSI UFRPE/UAST 2026.2.",
+  "colecao": "Observatório de Vacinações",
+  "grade": "24 colunas (posição em unidades da grade do Metabase)",
+  "banco": {
+    "motor": "postgres",
+    "host": "banco",
+    "porta": 5432,
+    "nome": "observatorio_vacinacao",
+    "usuario": "metabase_leitura"
+  },
+  "cartoes": [
+    {
+      "nome": "Doses aplicadas",
+      "visualizacao": "scalar",
+      "posicao": {
+        "linha": 0,
+        "coluna": 0,
+        "largura": 6,
+        "altura": 3
+      },
+      "sql": "SELECT total_doses AS \"Doses\" FROM vw_resumo",
+      "configuracao": {
+        "column_settings": {
+          "[\"name\",\"Doses\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "nome": "Pacientes",
+      "visualizacao": "scalar",
+      "posicao": {
+        "linha": 0,
+        "coluna": 6,
+        "largura": 6,
+        "altura": 3
+      },
+      "sql": "SELECT total_pacientes AS \"Pacientes\" FROM vw_resumo",
+      "configuracao": {
+        "column_settings": {
+          "[\"name\",\"Pacientes\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "nome": "Estabelecimentos",
+      "visualizacao": "scalar",
+      "posicao": {
+        "linha": 0,
+        "coluna": 12,
+        "largura": 6,
+        "altura": 3
+      },
+      "sql": "SELECT total_estabelecimentos AS \"Estabelecimentos\" FROM vw_resumo",
+      "configuracao": {
+        "column_settings": {
+          "[\"name\",\"Estabelecimentos\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "nome": "Vacinas diferentes",
+      "visualizacao": "scalar",
+      "posicao": {
+        "linha": 0,
+        "coluna": 18,
+        "largura": 6,
+        "altura": 3
+      },
+      "sql": "SELECT total_vacinas AS \"Vacinas\" FROM vw_resumo",
+      "configuracao": {
+        "column_settings": {
+          "[\"name\",\"Vacinas\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "nome": "Vacinas com mais doses (top 10)",
+      "visualizacao": "row",
+      "posicao": {
+        "linha": 3,
+        "coluna": 0,
+        "largura": 13,
+        "altura": 8
+      },
+      "sql": "SELECT nome_vacina AS \"Vacina\", total_doses AS \"Doses\"\nFROM vw_doses_por_vacina\nORDER BY total_doses DESC\nLIMIT 10",
+      "configuracao": {
+        "graph.dimensions": [
+          "Vacina"
+        ],
+        "graph.metrics": [
+          "Doses"
+        ],
+        "graph.show_values": true,
+        "column_settings": {
+          "[\"name\",\"Doses\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "nome": "Onde o paciente se vacinou (% das doses)",
+      "visualizacao": "row",
+      "posicao": {
+        "linha": 3,
+        "coluna": 13,
+        "largura": 11,
+        "altura": 8
+      },
+      "sql": "SELECT SUBSTRING(situacao FROM 4) AS \"Situação\", pct_doses AS \"% das doses\", total_doses AS \"Doses\"\nFROM vw_deslocamento\nORDER BY situacao",
+      "configuracao": {
+        "graph.dimensions": [
+          "Situação"
+        ],
+        "graph.metrics": [
+          "% das doses"
+        ],
+        "graph.show_values": true,
+        "graph.x_axis.title_text": "% das doses aplicadas",
+        "column_settings": {
+          "[\"name\",\"Doses\"]": {
+            "number_separators": ",."
+          },
+          "[\"name\",\"% das doses\"]": {
+            "number_separators": ",.",
+            "suffix": "%",
+            "decimals": 1
+          }
+        }
+      }
+    },
+    {
+      "nome": "Doses por dia",
+      "visualizacao": "bar",
+      "posicao": {
+        "linha": 11,
+        "coluna": 0,
+        "largura": 24,
+        "altura": 6
+      },
+      "sql": "SELECT data_vacinacao AS \"Data\", total_doses AS \"Doses\"\nFROM vw_doses_por_dia\nORDER BY data_vacinacao",
+      "configuracao": {
+        "graph.dimensions": [
+          "Data"
+        ],
+        "graph.metrics": [
+          "Doses"
+        ],
+        "graph.show_values": true,
+        "graph.x_axis.title_text": "Data de aplicação",
+        "graph.y_axis.title_text": "Doses",
+        "column_settings": {
+          "[\"name\",\"Doses\"]": {
+            "number_separators": ",."
+          },
+          "[\"name\",\"Data\"]": {
+            "date_style": "D/M/YYYY",
+            "date_abbreviate": true
+          }
+        }
+      }
+    },
+    {
+      "nome": "Doses por faixa etária e sexo",
+      "visualizacao": "bar",
+      "posicao": {
+        "linha": 17,
+        "coluna": 0,
+        "largura": 12,
+        "altura": 7
+      },
+      "sql": "SELECT SUBSTRING(faixa_etaria FROM 5) AS \"Faixa etária\",\n       CASE sexo_paciente WHEN 'F' THEN 'Feminino' ELSE 'Masculino' END AS \"Sexo\",\n       total_doses AS \"Doses\"\nFROM vw_doses_por_faixa_etaria_sexo\nORDER BY faixa_etaria, sexo_paciente",
+      "configuracao": {
+        "graph.dimensions": [
+          "Faixa etária",
+          "Sexo"
+        ],
+        "graph.metrics": [
+          "Doses"
+        ],
+        "stackable.stack_type": "stacked",
+        "graph.x_axis.scale": "ordinal",
+        "graph.x_axis.title_text": "Faixa etária (anos)",
+        "graph.y_axis.title_text": "Doses",
+        "column_settings": {
+          "[\"name\",\"Doses\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "nome": "Doses por raça/cor",
+      "visualizacao": "row",
+      "posicao": {
+        "linha": 17,
+        "coluna": 12,
+        "largura": 12,
+        "altura": 7
+      },
+      "sql": "SELECT CASE raca_cor WHEN 'SEM INFORMACAO' THEN 'Sem informação' WHEN 'INDIGENA' THEN 'Indígena'\n            ELSE INITCAP(raca_cor) END AS \"Raça/cor\",\n       total_doses AS \"Doses\"\nFROM vw_doses_por_raca_cor\nORDER BY total_doses DESC",
+      "configuracao": {
+        "graph.dimensions": [
+          "Raça/cor"
+        ],
+        "graph.metrics": [
+          "Doses"
+        ],
+        "graph.show_values": true,
+        "column_settings": {
+          "[\"name\",\"Doses\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "nome": "Municípios com mais doses (top 10)",
+      "visualizacao": "row",
+      "posicao": {
+        "linha": 24,
+        "coluna": 0,
+        "largura": 14,
+        "altura": 7
+      },
+      "sql": "SELECT municipio AS \"Município\", total_doses AS \"Doses\"\nFROM vw_doses_por_municipio\nORDER BY total_doses DESC\nLIMIT 10",
+      "configuracao": {
+        "graph.dimensions": [
+          "Município"
+        ],
+        "graph.metrics": [
+          "Doses"
+        ],
+        "graph.show_values": true,
+        "column_settings": {
+          "[\"name\",\"Doses\"]": {
+            "number_separators": ",."
+          }
+        }
+      }
+    },
+    {
+      "tipo": "texto",
+      "posicao": {
+        "linha": 24,
+        "coluna": 14,
+        "largura": 10,
+        "altura": 7
+      },
+      "texto": "**Limite da leitura.** Doses registradas no SI-PNI em estabelecimentos de PE, de 1 a 15/jan/2025. Não é cobertura vacinal (o banco não tem a população-alvo). A idade e o município de residência são os do registro mais recente de cada paciente. 6,35% das linhas do recorte foram descartadas na limpeza.\n\nFonte: SI-PNI / OpenDataSUS. Cada cartão lê uma view do PostgreSQL (`metabase/views_dashboard.sql`)."
+    }
+  ]
+}

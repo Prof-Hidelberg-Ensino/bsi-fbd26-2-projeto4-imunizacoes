@@ -1,0 +1,39 @@
+# Observatório de Vacinações — PostgreSQL com o dump + Metabase
+# Uso (dentro desta pasta):  docker compose up -d   →   http://localhost:3000
+# Na primeira subida o banco é carregado a partir de sql/dump_vacinacao_pe.sql (~1 min).
+
+services:
+  banco:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: observatorio_vacinacao
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_local   # uso local; o banco só é exposto em localhost
+    ports:
+      - "127.0.0.1:5433:5432"             # 5433 para não conflitar com um PostgreSQL já instalado
+    volumes:
+      - ../sql/dump_vacinacao_pe.sql:/docker-entrypoint-initdb.d/01_dump.sql:ro
+      - ./views_dashboard.sql:/docker-entrypoint-initdb.d/02_views_dashboard.sql:ro
+      - ./usuario_leitura.sql:/docker-entrypoint-initdb.d/03_usuario_leitura.sql:ro
+      - dados_banco:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d observatorio_vacinacao"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  metabase:
+    image: metabase/metabase:latest
+    environment:
+      MB_DB_FILE: /metabase-data/metabase.db
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - dados_metabase:/metabase-data
+    depends_on:
+      banco:
+        condition: service_healthy
+
+volumes:
+  dados_banco:
+  dados_metabase:
